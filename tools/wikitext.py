@@ -94,10 +94,24 @@ def split_args(s):
         cur.append(t)
     out.append("".join(cur)); return out
 
+MUSIC = {"flat": "♭", "b": "♭", "sharp": "♯", "#": "♯", "natural": "♮", "n": "♮", "doubleflat": "♭♭", "bb": "♭♭", "doublesharp": "×", "##": "×", "x": "×",
+         "♭": "♭", "♯": "♯", "♮": "♮", "halfflat": " half-flat", "d": " half-flat", "halfsharp": " half-sharp", "t": " half-sharp",
+         "db": " three-quarter-flat", "#t": " three-quarter-sharp", "dimslash": "ø", "cuttime": "2/2", "allabreve": "2/2", "commontime": "4/4",
+         "crotchet": "crotchet", "quarter": "quarter note", "minim": "minim", "half": "half note", "quaver": "quaver", "eighth": "eighth note"}
+def music(pos):
+    """{{music|flat}}, {{music|time|3|4}}: accidentals and time signatures."""
+    k = re.sub(r"[\s-]", "", pos[0].lower())
+    return "/".join(pos[1:3]) if k == "time" else MUSIC.get(k, "")
 def template(m):
     a = split_args(m.group(1)); n = a[0].strip().lower().replace("_", " ")
     pos = [re.sub(r"^\s*\d\s*=", "", x).strip() for x in a[1:] if not re.match(r"\s*(?!\d\s*=)[\w -]+\s*=", x)]
     if not n: return ""
+    if n == "music" and pos: return music(pos)
+    if n in ("flat", "sharp", "natural", "doubleflat", "doublesharp") and len(a) == 1: return MUSIC[n]
+    if n == "time signature" and len(pos) > 1: return "/".join(pos[:2])
+    if n in ("ordered list", "bulleted list", "hanging indent") and pos:
+        c = "#" if n[0] == "o" else "*" if n[0] == "b" else ":"
+        return "\n" + "\n".join(c + re.sub(r"\s*\n\s*", " ", x) for x in pos if x) + "\n"
     if n == "chem2": return formula(pos[0]) if pos else ""
     if n in ("chem", "chemical formula"): return chem_args(pos)
     if n in ("sup", "sub", "smallsup", "smallsub") and pos: return script(n.endswith("sup"), pos[-1])
