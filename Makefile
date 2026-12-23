@@ -10,7 +10,7 @@ $(B)/tables.h: tools/mktables.py tools/glyphs.py
 $(B)/mkfont: tools/mkfont.swift
 	mkdir -p $(B)
 	swiftc -O $< -o $@
-$(B)/font.bin: $(B)/mkfont $(B)/tables.h $(wildcard fonts/*.ttf)
+$(B)/font.bin: $(B)/mkfont $(B)/tables.h $(wildcard fonts/*.ttf fonts/*.otf)
 	$(B)/mkfont fonts $(B)/glyphs.txt $@
 $(B)/%.o: src/%.c src/ps1.h $(B)/tables.h Makefile
 	$(LLVM)/clang $(CF) -S $< -o $(B)/$*.raw.s

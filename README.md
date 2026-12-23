@@ -30,6 +30,7 @@ built-in OpenBIOS. It has not been tried on a real console, which would need a m
 
 macOS only for now, because the font tool uses Core Text. Needs Homebrew `llvm` and `lld`, Python 3 and Xcode command line tools (for `cc` and `swiftc`).
 
+    make                                # program and font; the converter needs the font
     python3 tests/test_wikitext.py      # markup converter checks
     python3 tools/extract.py simplewiki-latest-pages-articles.xml.bz2 build/shards
     mkdir -p build/data && python3 tools/convert.py build/shards build/data
@@ -53,8 +54,10 @@ The dump comes from https://dumps.wikimedia.org/simplewiki/latest/ (about 360 MB
 
 - Source code: MIT, see `LICENSE`.
 - Article text: Wikipedia contributors, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
-  Changed for this disc: pictures, data boxes, references and formulas removed, tables turned into lists. The
-  screenshot above shows part of the article https://simple.wikipedia.org/wiki/Physics under the same licence. Every
+  Changed for this disc: pictures, data boxes and references removed, tables turned into lists, equations written on one
+  line. The screenshot above shows part of the article https://simple.wikipedia.org/wiki/Physics under the same licence. Every
   article ends with its web address and revision number. If you share the disc image, these terms apply to it.
 - Open Sans: Steve Matteson, Apache License 2.0, see `fonts/LICENSE.txt`.
+- STIX Two Math (mathematical symbols): The STIX Fonts Project Authors, SIL Open Font License 1.1, see
+  `fonts/STIX-LICENSE.txt`.
 - The disc contains no Sony code or licence data.

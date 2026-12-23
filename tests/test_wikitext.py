@@ -22,7 +22,7 @@ CASES = [
     ("Cr<sub>2</sub>O<sub>7</sub><sup>2-</sup>", "Cr_2O_7^2^-"),
     ("<sup>[[uranium|238]]</sup>U", "<^2^3^8>U"),
     ("{{chem2|SO4(2-)}} {{chem|H|2|O}} {{chem2|Na+}} <ce>H2SO4</ce>", "SO_4^2^- H_2O Na^+ H_2SO_4"),
-    ("{{chem2|2H2 + O2 -> 2[[water|H2O]]}}", "2H_2 + O_2 -> 2<H_2O>"),
+    ("{{chem2|2H2 + O2 -> 2[[water|H2O]]}}", "2H_2 + O_2 → 2<H_2O>"),
     ("1.6{{e|-19}}, {{val|1.2|e=5}}", "1.6 × 10^-^1^9, 1.2 × 10^5"),
     ("the 18<sup>th</sup> century", "the 18th century"),
     ("Mayr.<ref>x</ref><sup>p273</sup> Next", "Mayr. Next"),
@@ -33,6 +33,16 @@ CASES = [
     ("{|\n|-\n| a || b\n=== Later ===\n|-\n| c\n|}", "* a · b\nLater\n* c"),
     ("{|\n| a\n== Never closed ==\nText here.\n* item", "* a\nNever closed\nText here.\n* item"),
     ("A&amp;amp;B", "A&B"),
+    (r":<math>x = \frac{-b \pm \sqrt{b^2-4ac}}{2a}</math>", "x = (−b ± √(b^2 − 4ac)) / (2a)"),
+    (r"so <math>\sum_{i=1}^{n} x_i</math>.", "so ∑_i_=_1^n x_i."),
+    (r"<math>E = \frac{1}{2}mv^2</math>, <math>10^{-3}</math>", "E = 1/2 mv^2, 10^-^3"),
+    (r"<math>\{x \in \mathbb{R} \mid x > 0\}</math> {{nowrap|<math>|a|=[b]</math>}}", "{x ∈ ℝ | x > 0} |a| = [b]"),
+    (r":<math>\begin{align} a &= b+c \\ &= d \end{align}</math>", "a = b + c\n= d"),
+    (r"<math>\lim_{x \to 0} f'(x) = \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}</math>", "lim_x_→_0 f′(x) = (1, 2; 3, 4)"),
+    (r"<math>\unheardof{x}</math>", "[formula]"),
+    (r"theorem,<blockquote><math>m^2 \equiv 1 \pmod{n}</math></blockquote>we must", "theorem,\nm^2 ≡ 1 (mod n)\nwe must"),
+    (r'So <math display="block">a = b</math>. Then', "So\na = b.\nThen"),
+    (r"with<math>n</math>, the <math>n</math>th", "with n, the nth"),
 ]
 bad = 0
 for src, want in CASES:

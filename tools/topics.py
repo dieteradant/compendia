@@ -20,7 +20,7 @@ This disc holds the text of {n:,} articles from Simple English [[Wikipedia]], pl
 The article text was written by Wikipedia contributors. It is available under the Creative Commons Attribution-ShareAlike 4.0 licence: creativecommons.org/licenses/by-sa/4.0
 The web address at the end of each article leads to the original, with its full list of authors in the page history.
 == What was changed ==
-The text was converted automatically for this disc. Pictures, data boxes, references, formulas and sound are left out, and tables are shown as lists. Some articles may read oddly where something was removed.
+The text was converted automatically for this disc. Pictures, data boxes, references and sound are left out, tables are shown as lists, and equations are written on one line. Some articles may read oddly where something was removed.
 The articles are a snapshot, so they do not include later corrections. Check the website before you rely on anything important.
 == Controls ==
 * Up and down: scroll
@@ -33,5 +33,5 @@ The articles are a snapshot, so they do not include later corrections. Check the
 * Select: random article
 * Start: main menu
 == Typeface ==
-Open Sans, by Steve Matteson, under the Apache License 2.0.
+Open Sans, by Steve Matteson, under the Apache License 2.0. Mathematical symbols: STIX Two Math, copyright 2001-2021 The STIX Fonts Project Authors, under the SIL Open Font License 1.1.
 """

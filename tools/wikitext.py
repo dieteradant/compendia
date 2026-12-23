@@ -4,15 +4,20 @@ Body control bytes: 0x0A end of paragraph; at paragraph start 0x01 heading, 0x02
 0x03 bullet, 0x08 indented; inline 0x04 + u24 link target ... 0x05, 0x06/0x07 bold on/off.
 """
 import re, html
-from glyphs import encode, SUP, SUB
+from glyphs import encode, protect, SUP, SUB
+import texmath
 
 LO, LM, LC, BO, BC = "\ue000", "\ue001", "\ue002", "\ue003", "\ue004"
+NL, NP = "\ue005", "\ue006"                # a formula on a line of its own starts; ordinary text goes on
 I = re.I | re.S
 RE_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 RE_REFSELF = re.compile(r"<ref\b[^<>]*/>", I)
 RE_REF = re.compile(r"<ref\b[^>]*>.*?</ref\s*>", I)
 RE_DROP = re.compile(r"<(gallery|timeline|score|imagemap|templatestyles|graph|mapframe|maplink|includeonly|references)\b[^>]*?(?:/>|>.*?</\1\s*>)", I)
-RE_MATH = re.compile(r"<math\b[^>]*>.*?</math\s*>", I)
+RE_MATH = re.compile(r"<math\b([^>]*)>(.*?)</math\s*>", I)
+RE_QMATH = re.compile(r"<blockquote\b[^>]*>\s*((?:<math\b[^>]*>(?:(?!</math).)*</math\s*>[\s.,;]*)+)</blockquote\s*>", I)
+RE_BLOCK = re.compile(r"display\s*=\s*[\"']?block", re.I)
+RE_GLUED = re.compile(r"([a-z]{3})(<math\b)|(</math\s*>)([A-Za-z][a-z]{2})")
 RE_BR = re.compile(r"<br\b[^>]*>", re.I)
 RE_CHEM = re.compile(r"<(chem|ce)\b[^>]*>(.*?)</\1\s*>", I)
 RE_SCRIPT = re.compile(r"<(su[pb])\b[^<>]*(?<!/)>((?:(?!</?su[pb]\b).)*)</\1\s*>", I)
@@ -65,6 +70,11 @@ def formula(s):
     def link(m):
         t, bar, lab = m[1].partition("|"); return f"[[{t}|{one(lab if bar else t)}]]"
     return "".join(link(m) if (m := re.fullmatch(r"\[\[([^\[\]]*)\]\]", x)) else one(x) for x in re.split(r"(\[\[[^\[\]]*\]\])", s))
+def maths(m):
+    """TeX formula -> one-line text, safe from the wiki markup clean-up."""
+    try: t = protect(texmath.convert(m[2])).replace("\n", NL)
+    except texmath.Unknown: return "[formula]"
+    return NL + t + NP if RE_BLOCK.search(m[1]) else t
 def chem_args(pos):
     """{{chem|H|2|O}}: numbers are lowered, a number with a sign at the end is raised."""
     out = ""
@@ -183,7 +193,9 @@ def clean(s, resolve):
     s = RE_COMMENT.sub("", s)
     s = RE_REFSELF.sub("", s); s = RE_REF.sub("", s); s = RE_DROP.sub("", s)
     s = RE_CHEM.sub(lambda m: formula(m[2]), s)
-    s = RE_MATH.sub("[formula]", s)
+    if "<math" in s:
+        s = RE_QMATH.sub(f"{NL}\\1{NP}", s); s = RE_GLUED.sub(lambda m: f"{m[1] or m[3]} {m[2] or m[4]}", s)
+        s = re.sub(f"{NP}\\s*([.,;:])", f"\\1{NP}", RE_MATH.sub(maths, s))
     s = RE_ARG.sub("", s)
     for _ in range(14):
         s, k = RE_TPL.subn(template, s)
@@ -269,7 +281,7 @@ def tidy(s):
         keep = RE_PARTAIL.sub(")", RE_PARLEAD.sub("(", RE_EMPTYPAR.sub("", keep)))
         keep = RE_PAROPEN.sub("(", keep)
     return RE_SPP.sub(r"\1", keep).strip()
-KEEP = {LO, LM, LC, BO, BC}
+KEEP = {LO, LM, LC, BO, BC, NL, NP}
 RE_PAROPEN = re.compile(r"\( +")
 RE_PLAIN = re.compile(f"{LO}\\d+{LM}|[{LO}-{BC}]")
 def convert(src, resolve, limit=300_000):
@@ -295,7 +307,11 @@ def convert(src, resolve, limit=300_000):
         s = tidy(inline(s))
         if not re.search(r"\w", RE_PLAIN.sub("", s)): continue
         if s[0] == "|" or (s[0] == "}" and len(s) < 4): continue
-        paras.append((k, s))
+        if NL not in s: paras.append((k, s)); continue
+        rows = re.split(f"([{NL}{NP}])", s)
+        if any(r.count(LO) != r.count(LC) or r.count(BO) != r.count(BC) for r in rows): rows = [re.sub(f"[{NL}{NP}]", " ", s)]
+        for i in range(0, len(rows), 2):
+            if r := rows[i].strip(): paras.append((k if i == 0 else 8 if rows[i - 1] == NL else 0, r))
     out = bytearray(); links = []
     for i, (k, t) in enumerate(paras):
         if k in (1, 2):                      # drop headings with nothing under them
