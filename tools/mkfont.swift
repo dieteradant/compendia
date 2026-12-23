@@ -2,7 +2,8 @@
 import AppKit
 let a = CommandLine.arguments
 let lines = try! String(contentsOfFile: a[2], encoding: .utf8).components(separatedBy: "\n")
-let codes = lines.compactMap { Int($0) }          // one code point per line, 0 = empty slot
+let slots = lines.filter { !$0.isEmpty }          // one code point per line, 0 = empty slot, ^ = small raised, _ = small lowered
+let codes = slots.map { Int($0.trimmingCharacters(in: ["^", "_"]))! }
 struct Face { let file: String; let size: CGFloat; let count: Int }
 let faces = [Face(file: "OpenSans-Regular.ttf", size: 11.6, count: codes.count),
              Face(file: "OpenSans-Bold.ttf", size: 11.6, count: codes.count),
@@ -13,10 +14,16 @@ var pages: [[UInt8]] = [[UInt8](repeating: 0, count: 65536)]
 var px = 1, py = 1, rowH = 0
 var table = Data(); var missing = 0
 func put<T>(_ v: T) { withUnsafeBytes(of: v) { table.append(contentsOf: $0) } }
+func load(_ file: String, _ size: CGFloat) -> CTFont {
+  let d = CTFontManagerCreateFontDescriptorsFromURL(URL(fileURLWithPath: a[1] + "/" + file) as CFURL) as! [CTFontDescriptor]
+  return CTFontCreateWithFontDescriptor(d[0], size, nil)
+}
 for f in faces {
-  let d = CTFontManagerCreateFontDescriptorsFromURL(URL(fileURLWithPath: a[1] + "/" + f.file) as CFURL) as! [CTFontDescriptor]
-  let font = CTFontCreateWithFontDescriptor(d[0], f.size, nil)
+  let big = load(f.file, f.size), smallSize = (f.size * 0.714 * 0.72).rounded() / 0.714      // digits a whole number of pixels high
+  let little = load(f.file == "OpenSans-Regular.ttf" ? "OpenSans-Semibold.ttf" : f.file, smallSize)
   for i in 0..<codes.count where i < f.count {
+    let kind = slots[i].first!, small = kind == "^" || kind == "_", font = small ? little : big
+    let lift = kind == "^" ? (f.size * 0.34).rounded() : kind == "_" ? -(f.size * 0.17).rounded() : 0
     var g = CGGlyph(0); var ch = codes[i] > 0 ? Array(String(UnicodeScalar(codes[i])!).utf16) : []
     let ok = ch.count == 1 && CTFontGetGlyphsForCharacters(font, &ch, &g, 1)
     if !ok { put(UInt32(0)); put(UInt32(0)); missing += codes[i] > 0 ? 1 : 0; continue }
@@ -26,7 +33,7 @@ for f in faces {
     let ctx = CGContext(data: &buf, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
     ctx.setAllowsFontSmoothing(false); ctx.setShouldAntialias(true); ctx.setShouldSubpixelPositionFonts(false)
     ctx.setFillColor(gray: 1, alpha: 1); ctx.translateBy(x: CGFloat(OX), y: CGFloat(OY)); ctx.scaleBy(x: SX, y: 1)
-    var p = CGPoint.zero; CTFontDrawGlyphs(font, &g, &p, 1, ctx); ctx.flush()
+    var p = CGPoint(x: 0, y: lift); CTFontDrawGlyphs(font, &g, &p, 1, ctx); ctx.flush()
     var x0 = W, x1 = -1, y0 = H, y1 = -1
     for y in 0..<H { for x in 0..<W where buf[y * W + x] > 12 { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) } }
     var w = 0, h = 0

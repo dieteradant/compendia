@@ -4,23 +4,25 @@ Body control bytes: 0x0A end of paragraph; at paragraph start 0x01 heading, 0x02
 0x03 bullet, 0x08 indented; inline 0x04 + u24 link target ... 0x05, 0x06/0x07 bold on/off.
 """
 import re, html
-from glyphs import encode
+from glyphs import encode, SUP, SUB
 
 LO, LM, LC, BO, BC = "\ue000", "\ue001", "\ue002", "\ue003", "\ue004"
 I = re.I | re.S
 RE_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 RE_REFSELF = re.compile(r"<ref\b[^<>]*/>", I)
 RE_REF = re.compile(r"<ref\b[^>]*>.*?</ref\s*>", I)
-RE_DROP = re.compile(r"<(gallery|timeline|score|imagemap|templatestyles|graph|mapframe|maplink|chem|ce|includeonly|references)\b[^>]*?(?:/>|>.*?</\1\s*>)", I)
+RE_DROP = re.compile(r"<(gallery|timeline|score|imagemap|templatestyles|graph|mapframe|maplink|includeonly|references)\b[^>]*?(?:/>|>.*?</\1\s*>)", I)
 RE_MATH = re.compile(r"<math\b[^>]*>.*?</math\s*>", I)
 RE_BR = re.compile(r"<br\b[^>]*>", re.I)
-RE_SUP = re.compile(r"<sup\b[^>]*>([^<]{0,12})</sup>", re.I)
-RE_SUB = re.compile(r"<sub\b[^>]*>([0-9]{1,4})</sub>", re.I)
+RE_CHEM = re.compile(r"<(chem|ce)\b[^>]*>(.*?)</\1\s*>", I)
+RE_SCRIPT = re.compile(r"<(su[pb])\b[^<>]*(?<!/)>((?:(?!</?su[pb]\b).)*)</\1\s*>", I)
+RE_ORD = re.compile(r"(?:st|nd|rd|th|TH|ST|ND|RD)\b")
+RE_PAGEREF = re.compile(r"(?i::?\s*(?:pp?|ch|chap|chapter|article|vol|fig)[.:]?\s*\d.*)|:\s*\d.*|\[.*", re.S)      # what is left of a footnote
 RE_TAG = re.compile(r"</?[a-zA-Z][^<>]{0,400}>")
 RE_TPL = re.compile(r"\{\{((?:[^{}]|\{(?!\{)|\}(?!\}))*)\}\}")
 RE_ARG = re.compile(r"\{\{\{[^{}]*\}\}\}")
 RE_LINK = re.compile(r"\[\[((?:[^\[\]]|\[(?!\[)[^\[\]]*\])*)\]\]([a-z]*)")
-RE_EXT = re.compile(r"\[(?:https?:|ftp:|mailto:)?//[^\s\]]+\s*([^\]]*)\]")
+RE_EXT = re.compile(r"\[(?:https?:|ftp:|mailto:)?//[^\s\]]*\s*([^\]]*)\]")
 RE_MAGIC = re.compile(r"__[A-Z]+__")
 RE_HEAD = re.compile(r"^(={1,6})\s*(.*?)\s*=*\s*$")
 RE_EMPTYPAR = re.compile(r"\s*\([,;:.\s–—-]*\)")
@@ -28,14 +30,49 @@ RE_PARLEAD = re.compile(r"\(\s*[;,:]\s*")
 RE_PARTAIL = re.compile(r"\s*[;,:]\s*\)")
 RE_SP = re.compile(r"[ \t\u00a0]{2,}")
 RE_SPP = re.compile(r" +([,.;:!?)])(?=\s|$)")
-SUP = {"0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "n": "ⁿ"}
-SUBD = str.maketrans("01234", "₀₁₂₃₄")
 SKIP = {"references", "other websites", "notes", "further reading", "sources", "external links", "bibliography",
         "citations", "footnotes", "other web sites", "reference", "notes and references", "references and notes", "more reading", "gallery"}
 NS = ("file:", "image:", "category:", "media:", "special:", "template:", "wikipedia:", "wp:", "help:", "user:", "portal:")
 FIRST = {"nowrap", "small", "big", "nobr", "nowiki", "larger", "smaller", "center", "strong", "em", "midsize", "resize", "vanchor", "visible anchor",
-         "unbulleted list", "plainlist", "abbr", "tooltip", "sc", "smallcaps", "italics correction", "nihongo", "math", "mvar", "var", "bold", "keypress", "ship", "u", "uss", "hms"}
+         "unbulleted list", "plainlist", "abbr", "tooltip", "sc", "smallcaps", "italics correction", "nihongo", "math", "mvar", "var", "bold", "keypress", "ship", "u", "uss", "hms", "subatomicparticle", "subatomic particle"}
 LAST = {"lang", "transl", "transliteration", "color", "font color", "colored link", "script", "langnf"}
+
+RE_LTOK = re.compile(f"({LO}\\d+{LM}|{LC}|{BO}|{BC})")
+RE_QUOTES = re.compile(r"'{2,}")
+def script(up, s):
+    """Raise or lower text with the font's small characters. Other characters stay as they are."""
+    s = html.unescape(RE_TAG.sub("", s)); s = RE_QUOTES.sub("", s).strip()
+    text = RE_LTOK.sub("", s).strip()
+    if up:
+        if RE_PAGEREF.fullmatch(text): return ""
+        if RE_ORD.fullmatch(text): return s
+        if text.lower() == "tm": return "™"
+    if len(text) > 30: return " " + s
+    t = SUP if up else SUB
+    return "".join(x if RE_LTOK.fullmatch(x) else "".join(t.get(c, c) for c in x) for x in RE_LTOK.split(s))
+
+BOND = {"\\s": "-", "\\d": "=", "\\t": "≡", "\\q": "≣"}
+RE_CHARGE = re.compile(r"\^\{([^{}]*)\}|\^(\d*[+-]?)|_\{([^{}]*)\}|_(\w)|\((\d*[+-])\)|(?<=[A-Za-z)\]])(\d+(?:\.\d+)?)|(?<=[A-Za-z0-9)\]])([+-])(?=$|[\s,;.)\]}])")
+def formula(s):
+    """Chemical formula as people type it (H2SO4, SO4(2-), Na+) -> small digits and charges."""
+    for k, v in BOND.items(): s = s.replace(k, v)
+    def one(t):
+        def f(m):
+            up = next((g for g in (m[1], m[2], m[5], m[7]) if g is not None), None)
+            low = next((g for g in (m[3], m[4], m[6]) if g is not None), None)
+            return script(True, up) if up is not None else script(False, low)
+        return RE_CHARGE.sub(f, t).replace("<->", "↔").replace("->", "→")
+    def link(m):
+        t, bar, lab = m[1].partition("|"); return f"[[{t}|{one(lab if bar else t)}]]"
+    return "".join(link(m) if (m := re.fullmatch(r"\[\[([^\[\]]*)\]\]", x)) else one(x) for x in re.split(r"(\[\[[^\[\]]*\]\])", s))
+def chem_args(pos):
+    """{{chem|H|2|O}}: numbers are lowered, a number with a sign at the end is raised."""
+    out = ""
+    for i, x in enumerate(pos):
+        if re.fullmatch(r"\d*[+\-−–]", x): out += script(True, x)
+        elif re.fullmatch(r"[\d.,xyn+-]+", x) and i: out += script(False, x)
+        else: out += x
+    return out
 
 def split_args(s):
     if "[[" not in s: return s.split("|")
@@ -49,8 +86,20 @@ def split_args(s):
 
 def template(m):
     a = split_args(m.group(1)); n = a[0].strip().lower().replace("_", " ")
-    pos = [x.strip() for x in a[1:] if not re.match(r"\s*[\w -]+\s*=", x)]
+    pos = [re.sub(r"^\s*\d\s*=", "", x).strip() for x in a[1:] if not re.match(r"\s*(?!\d\s*=)[\w -]+\s*=", x)]
     if not n: return ""
+    if n == "chem2": return formula(pos[0]) if pos else ""
+    if n in ("chem", "chemical formula"): return chem_args(pos)
+    if n in ("sup", "sub", "smallsup", "smallsub") and pos: return script(n.endswith("sup"), pos[-1])
+    if n in ("su", "sup sub", "subsup"):
+        kv = dict((k.strip(), v.strip()) for k, _, v in (x.partition("=") for x in a[1:] if "=" in x))
+        if n == "subsup" and len(pos) > 2: kv = {"b": pos[1], "p": pos[2]}
+        return (pos[0] if n == "subsup" and pos else "") + script(False, kv.get("b", "")) + script(True, kv.get("p", ""))
+    if n == "e" and pos: return " × 10" + script(True, pos[0])
+    if n in ("10^", "exp") and pos: return "10" + script(True, pos[0]) if len(pos) == 1 else pos[0] + script(True, pos[1])
+    if n in ("nuclide", "simple nuclide", "nuclide2") and pos:
+        el, num = pos[0], pos[1] if len(pos) > 1 else ""
+        return script(True, num) + el
     if n in FIRST:
         if n in ("uss", "hms") and pos: return f"{n.upper()} {pos[0]}"
         return pos[0] if pos else ""
@@ -59,6 +108,7 @@ def template(m):
     if n in ("convert", "cvt") and len(pos) >= 2:
         if len(pos) > 3 and pos[1] in ("to", "-", "–", "and", "x", "by"): return f"{pos[0]} {pos[1]} {pos[2]} {pos[3]}"
         return f"{pos[0]} {pos[1]}"
+    if n == "val" and pos and (e := next((x.split("=", 1)[1].strip() for x in a[1:] if re.match(r"\s*e\s*=", x)), "")): return f"{pos[0]} × 10" + script(True, e)
     if n in ("val", "formatnum", "num", "gaps", "nts", "sort", "sortname", "ntsh") and pos: return " ".join(pos[:2]) if n == "sortname" else pos[-1 if n == "sort" else 0]
     if n.startswith("formatnum:"): return n[10:]
     if n in ("circa", "c.", "ca", "c"): return "c. " + (pos[0] if pos else "")
@@ -86,26 +136,40 @@ def norm(t):
     return t[:1].upper() + t[1:]
 
 RE_CELLATTR = re.compile(r"^[^|\[\]]*?\b[\w-]+\s*=[^|]*\|(?!\|)")
+RE_CELLSPAN = re.compile(r"""^(?:(?:rowspan|colspan|style|scope|bgcolor|align)\s*=\s*"[^"]*"\s*)+""", re.I)
 def cell(c):
-    c = RE_CELLATTR.sub("", c, 1).strip(" \t|")
+    for _ in range(3): c = RE_CELLATTR.sub("", c.lstrip(" \t|"), 1)
+    c = RE_CELLSPAN.sub("", c.strip(" \t|"))
     if RE_ATTRONLY.fullmatch(c): return ""
     return RE_SP.sub(" ", c)
 RE_ATTRONLY = re.compile(r"(?:[\w-]+\s*=\s*(?:\"[^\"]*\"|[\w#%.;:-]+)\s*)+")
 RE_STRAY = re.compile(r"\s*\|+\s*")
 
+RE_PARAM = re.compile(r"\|\s*[A-Za-z][\w -]*=(?![^|]*\|)")       # a line of a broken data box
+RE_TABHEAD = re.compile(r"(={2,6})[^=].*[^=]\1")
 def tables(lines):
     """Turn {| ... |} tables into one bullet per row."""
-    depth, row = 0, []
+    depth, row, loose, prose = 0, [], False, False   # loose: rows whose "{|" line came from a template
     def out():
         cs = [x for x in (cell(r) for r in row) if x]; row.clear()
         return ["*" + " · ".join(cs)] if cs else []
     for l in lines:
         s = l.strip()
         if s.startswith("{|") or (s.startswith(":") and s.lstrip(": ").startswith("{|")):
-            if depth: yield from out()
-            depth += 1; continue
-        if not depth: yield l; continue
-        if s.startswith("|}"): yield from out(); depth -= 1; rest = s[2:]; 
+            if depth or row: yield from out()
+            depth += 1; loose = False; continue
+        if not depth:
+            if s.startswith("|") and not s.startswith("|}") and not RE_PARAM.match(s): loose = True
+            elif loose and s.startswith("!"): pass
+            elif s.count("||") > 2: s = "|" + s; loose = True
+            else:
+                if loose: yield from out(); loose = False
+                if not s.startswith("|"): yield l
+                continue
+        if RE_TABHEAD.fullmatch(s): yield from out(); yield s; prose = True; continue   # a layout table, or one never closed
+        if prose and s[:1] not in ("|", "!"): yield l; continue
+        prose = False
+        if s.startswith("|}"): yield from out(); depth -= 1
         elif s.startswith("|-"): yield from out()
         elif s.startswith("|+"):
             yield from out(); c = cell(s[2:]); 
@@ -118,14 +182,13 @@ def tables(lines):
 def clean(s, resolve):
     s = RE_COMMENT.sub("", s)
     s = RE_REFSELF.sub("", s); s = RE_REF.sub("", s); s = RE_DROP.sub("", s)
+    s = RE_CHEM.sub(lambda m: formula(m[2]), s)
     s = RE_MATH.sub("[formula]", s)
     s = RE_ARG.sub("", s)
     for _ in range(14):
         s, k = RE_TPL.subn(template, s)
         if not k: break
     s = RE_BR.sub(" ", s)
-    s = RE_SUP.sub(lambda m: "".join(SUP.get(c, c) for c in m[1]) if all(c in SUP for c in m[1]) else ("" if m[1].startswith("[") else (m[1] if m[1].isalpha() else "^" + m[1])), s)
-    s = RE_SUB.sub(lambda m: m[1].translate(SUBD), s)
     def link(m):
         p = m.group(1).split("|"); t = p[0].strip(); tl = t.lower().lstrip(": ")
         if tl.startswith(NS): return (p[-1] if t.startswith(":") else "") + m[2]
@@ -142,7 +205,12 @@ def clean(s, resolve):
         s, k = RE_LINK.subn(link, s)
         if not k: break
     s = RE_EXT.sub(r"\1", s)
-    s = RE_TAG.sub("", s); s = html.unescape(s); s = RE_MAGIC.sub("", s)
+    for _ in range(3):
+        s, k = RE_SCRIPT.subn(lambda m: script(m[1].lower() == "sup", m[2]), s)
+        if not k: break
+    s = RE_TAG.sub("", s)
+    while (t := html.unescape(s)) != s: s = t
+    s = RE_MAGIC.sub("", s)
     s = s.replace("[[", "").replace("]]", "")
     return s
 
@@ -177,11 +245,30 @@ def emit(s, base, links):
     if inl: out.append(5)
     return out
 
+T_END, T_ANY = f"(?:{LC}|{BC})", f"(?:{LC}|{BC}|{BO}|{LO}\\d+{LM})"
+RE_HOLLOW = re.compile(f"{LO}\\d+{LM}\\s*{LC}|{BO}\\s*{BC}")
+RE_SPACE = re.compile(r"[^\S\n]")
+RE_SPTOK = re.compile(f" ({T_ANY}+) +")
+RE_SPEND = re.compile(f" +({T_END}+)(?=[,.;:!?)](?:\\s|$))")
+RE_SEPS = re.compile(r"([,;])(?:\s*[,;])+(?=\s|\)|$)")
+RE_LABEL = re.compile(r"\b(?:(?:in|In|or) )?[A-Z][A-Za-z]+(?: [A-Z][a-z]+)?: *(?=[,;)]|$)")
+RE_BRACKETS = re.compile(r"(?:(?<=\s)|(?<=\()|^)\[\s*\](?=[\s,.;)]|$)")
+RE_NOTHING = re.compile(r"(?:(?<=\s)|(?<=\()|^)(?:\"\s*\"|“\s*”|‘\s*’|/\s*/)(?=[\s,.;)]|$)")
 def tidy(s):
     """Same clean-up, but on the characters the disc font really has."""
+    s = RE_SPACE.sub(" ", s)
     keep = "".join(c for c in s if c in KEEP or encode(c))
-    keep = RE_SP.sub(" ", RE_EMPTYPAR.sub("", keep)); keep = RE_PARLEAD.sub("(", keep); keep = RE_PARTAIL.sub(")", keep)
-    keep = RE_PAROPEN.sub("(", keep); return RE_SPP.sub(r"\1", keep).strip()
+    for _ in range(2): keep = RE_HOLLOW.sub("", keep)
+    if keep != s:                            # a foreign script was dropped: also drop what introduced it
+        keep = RE_LABEL.sub("", RE_NOTHING.sub("", keep))
+        if " · " in keep: keep = " · ".join(x for x in keep.split(" · ") if x.strip(" ,;:.!?"))
+    keep = RE_BRACKETS.sub("", keep)
+    for _ in range(2):
+        keep = RE_SPEND.sub(r"\1", RE_SPTOK.sub(r" \1", RE_SP.sub(" ", keep)))
+        keep = RE_SEPS.sub(lambda m: ";" if ";" in m[0] else ",", keep)
+        keep = RE_PARTAIL.sub(")", RE_PARLEAD.sub("(", RE_EMPTYPAR.sub("", keep)))
+        keep = RE_PAROPEN.sub("(", keep)
+    return RE_SPP.sub(r"\1", keep).strip()
 KEEP = {LO, LM, LC, BO, BC}
 RE_PAROPEN = re.compile(r"\( +")
 RE_PLAIN = re.compile(f"{LO}\\d+{LM}|[{LO}-{BC}]")

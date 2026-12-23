@@ -7,7 +7,7 @@ It is not made or endorsed by the Wikimedia Foundation or Sony.
 ![Main menu](docs/screenshot-home.png)
 ![An article](docs/screenshot-article.png)
 
-**[Download the disc image](https://github.com/dieteradant/compendia/releases/latest)** (224 MB zip), unpack it and
+**[Download the disc image](https://github.com/dieteradant/compendia/releases/latest)** (220 MB zip), unpack it and
 open `compendia.cue` in a PS1 emulator, with `compendia.bin` in the same folder. Tested in PCSX-Redux with its
 built-in OpenBIOS. It has not been tried on a real console, which would need a modchip or similar.
 
@@ -30,6 +30,7 @@ built-in OpenBIOS. It has not been tried on a real console, which would need a m
 
 macOS only for now, because the font tool uses Core Text. Needs Homebrew `llvm` and `lld`, Python 3 and Xcode command line tools (for `cc` and `swiftc`).
 
+    python3 tests/test_wikitext.py      # markup converter checks
     python3 tools/extract.py simplewiki-latest-pages-articles.xml.bz2 build/shards
     mkdir -p build/data && python3 tools/convert.py build/shards build/data
     make check          # only instructions the R3000 has, no timing hazards
